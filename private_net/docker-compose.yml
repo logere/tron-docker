@@ -1,14 +1,31 @@
 version: '3.8'
 services:
+  mongodb:
+    image: mongo:4.4
+    container_name: tron-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+    ports:
+      - "27017:27017"
+    volumes:
+      - ./mongodb:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - tron_private_network
+
   tron-witness1:
     image: tronprotocol/java-tron:latest
     container_name: tron-witness1
+    depends_on:
+      - mongodb
     networks:
       - tron_private_network
     deploy:
       resources:
         limits:
-          memory: 12g
+          memory: 4g
     ports:
       - "8090:8090" # for external http API request
       - "50051:50051" # for external rpc API request
@@ -16,8 +33,20 @@ services:
       - ../conf:/java-tron/conf
       - ./datadir:/java-tron/data # mount a local directory to make the blocks data persistent.
       - ./logs/tron-witness1:/java-tron/logs # map to host logs
+      - ../plugins/plugin-mongodb-1.0.0.zip:/java-tron/plugins/plugin-mongodb-1.0.0.zip
     command: >
-      -jvm "{-Xmx12g -Xmn2g -XX:+UseConcMarkSweepGC -Xloggc:./logs/gc.log}" -c /java-tron/conf/private_net_config_witness1.conf -d /java-tron/data -w
+      -c /java-tron/conf/private_net_config_witness1.conf -d /java-tron/data -w --es
+
+  eventquery:
+    build: ./eventquery
+    container_name: tron-eventquery
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    ports:
+      - "8091:8080"
+    networks:
+      - tron_private_network
 
     #  tron-witness2:
     #    image: tronprotocol/java-tron:latest
@@ -35,20 +64,20 @@ services:
     #      -jvm "{-Xmx12g -Xmn2g -XX:+UseConcMarkSweepGC -Xloggc:./logs/gc.log}"
     #      -c /java-tron/conf/private_net_config_witness2.conf
     #      -w
-  tron-node1:
-    image: tronprotocol/java-tron:latest
-    container_name: tron-node1
-    networks:
-      - tron_private_network
-    deploy:
-      resources:
-        limits:
-          memory: 12g
-    volumes:
-      - ../conf:/java-tron/conf
-      - ./logs/tron-node1:/java-tron/logs
-    command: >
-      -jvm "{-Xmx12g -Xmn2g -XX:+UseConcMarkSweepGC -Xloggc:./logs/gc.log}" -c /java-tron/conf/private_net_config_others.conf
+  # tron-node1:
+  #   image: tronprotocol/java-tron:latest
+  #   container_name: tron-node1
+  #   networks:
+  #     - tron_private_network
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: 12g
+  #   volumes:
+  #     - ../conf:/java-tron/conf
+  #     - ./logs/tron-node1:/java-tron/logs
+  #   command: >
+  #     -jvm "{-Xmx12g -Xmn2g -XX:+UseConcMarkSweepGC -Xloggc:./logs/gc.log}" -c /java-tron/conf/private_net_config_others.conf
 
 #  tron-node2:
 #    image: tronprotocol/java-tron:latest
